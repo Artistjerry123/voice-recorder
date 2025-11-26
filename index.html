@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Note App</title>
+    
+    <!-- PWA Lite/App Appearance Meta Tags -->
+    <meta name="theme-color" content="#1e3a8a"> <!-- Dark blue theme color -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Voice Note">
+    <!-- Simple icon placeholder -->
+    <link rel="icon" href="https://placehold.co/192x192/1e3a8a/ffffff?text=🎙️" type="image/png">
+    
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; /* Light blue-gray background */
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            padding: 2rem 1rem;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background-color: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        /* Custom pulsing animation for the recording indicator */
+        @keyframes pulse-red {
+            0%, 100% { background-color: #ef4444; }
+            50% { background-color: #dc2626; }
+        }
+        .recording-indicator {
+            animation: pulse-red 1.5s infinite;
+        }
+        .start-button, .stop-button, .stt-button {
+            transition: all 0.15s ease-in-out;
+            font-weight: 600;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+        }
+        #transcriptEditor { /* Renamed from transcriptText */
+            min-height: 150px; /* Increased height for better editing */
+            border: 1px solid #d1d5db; /* Gray 300 */
+            padding: 1rem;
+            border-radius: 0.5rem;
+            background-color: #fff;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.06);
+            cursor: text;
+        }
+        #transcriptEditor:focus {
+            outline: none;
+            border-color: #3b82f6; /* Blue 500 */
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.4);
+        }
+        /* New style for active transcription */
+        .listening-active {
+            background-color: #3b82f6 !important; /* Blue 500 */
+            cursor: default;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1 class="text-3xl font-extrabold text-gray-800 mb-6 text-center">
+            <svg class="inline-block w-6 h-6 mr-2 text-red-500" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+            Voice Note App (आवाज रिकॉर्डर)
+        </h1>
+        
+        <!-- Recording Status and Controls -->
+        <div class="flex flex-col items-center justify-center space-y-4 mb-8 p-4 border border-gray-200 rounded-lg">
+            
+            <div id="statusMessage" class="text-md font-medium text-gray-600">
+                रिकॉर्डिंग शुरू करने के लिए तैयार।
+            </div>
+
+            <div class="flex space-x-4">
+                <!-- Start Recording Button -->
+                <button id="startButton" class="start-button bg-green-500 text-white hover:bg-green-600 disabled:opacity-50 flex items-center">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l1.378-1.378A.75.75 0 019 6.25v7.5a.75.75 0 01-.628.732L7.37 15z"></path></svg>
+                    रिकॉर्डिंग शुरू करें
+                </button>
+                
+                <!-- Stop Recording Button -->
+                <button id="stopButton" disabled class="stop-button bg-red-500 text-white hover:bg-red-600 disabled:opacity-50 flex items-center">
+                    <span id="indicator" class="inline-block w-3 h-3 rounded-full mr-2"></span>
+                    रिकॉर्डिंग रोकें
+                </button>
+            </div>
+            
+            <div id="downloadArea" class="mt-4 hidden w-full">
+                <a id="downloadLink" class="block w-full text-center bg-blue-500 text-white py-2 rounded-lg hover:bg-blue-600">
+                    ऑडियो फ़ाइल डाउनलोड करें
+                </a>
+            </div>
+        </div>
+
+        <!-- Speech to Text Section -->
+        <div class="p-4 border border-yellow-300 bg-yellow-50 rounded-lg mb-6">
+            <h2 class="text-xl font-bold text-yellow-700 mb-3">बोलकर-टेक्स्ट (इंटरनेट आवश्यक)</h2>
+            <p class="text-sm text-yellow-800 mb-4">
+                आवाज रिकॉर्डिंग पूरी तरह से ऑफ़लाइन होती है। लेकिन टेक्स्ट में बदलने के लिए ब्राउज़र की सेवा का उपयोग होता है, जिसके लिए **इंटरनेट कनेक्शन की आवश्यकता होती है**।
+            </p>
+            <!-- STT Stop button added for continuous listening -->
+            <button id="sttButton" class="stt-button bg-yellow-500 text-white hover:bg-yellow-600 disabled:opacity-50 w-full flex items-center justify-center">
+                 <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4"></path></svg>
+                ट्रांसक्राइब करना शुरू करें (Online)
+            </button>
+            <button id="stopSttButton" disabled class="stt-button bg-gray-400 text-white hover:bg-gray-500 disabled:opacity-50 w-full flex items-center justify-center mt-2">
+                 ट्रांसक्राइबिंग रोकें
+            </button>
+        </div>
+
+        <!-- Transcript/Output Area -->
+        <div class="mt-8">
+            <h2 class="text-xl font-bold text-gray-700 mb-3">ट्रांसक्रिप्ट आउटपुट (एडिटर):</h2>
+            <!-- Changed from <textarea> to <div contenteditable> for cloning SpeechTexter style -->
+            <div id="transcriptEditor" contenteditable="true" class="w-full p-3 text-gray-700" placeholder="ट्रांसक्रिप्शन यहां दिखाई देगा..."></div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- CONSTANTS AND UI ELEMENTS ---
+        const startButton = document.getElementById('startButton');
+        const stopButton = document.getElementById('stopButton');
+        const sttButton = document.getElementById('sttButton');
+        const stopSttButton = document.getElementById('stopSttButton'); // New Stop STT button
+        const statusMessage = document.getElementById('statusMessage');
+        const indicator = document.getElementById('indicator');
+        const downloadLink = document.getElementById('downloadLink');
+        const downloadArea = document.getElementById('downloadArea');
+        // CHANGED: Use transcriptEditor instead of transcriptText
+        const transcriptEditor = document.getElementById('transcriptEditor'); 
+        const initialStatusText = "रिकॉर्डिंग शुरू करने के लिए तैयार।";
+
+        let mediaRecorder;
+        let audioChunks = [];
+        let stream;
+        let recognition = null; // Recognition object initialization
+        let finalTranscript = ''; // Persist final transcript globally
+        let ignoreOnEnd = false; // Flag to handle the Chrome bug
+
+        // --- UTILITY FUNCTIONS ---
+
+        function updateUI(recording, downloading, isSttListening = false) {
+            // Normal Recording Controls
+            startButton.disabled = recording || downloading || isSttListening;
+            stopButton.disabled = !recording || downloading;
+            
+            // STT Controls
+            sttButton.disabled = recording || downloading || isSttListening;
+            stopSttButton.disabled = !isSttListening;
+            
+            if (isSttListening) {
+                sttButton.classList.add('opacity-50');
+            } else {
+                sttButton.classList.remove('opacity-50');
+            }
+
+            // Update recording indicator
+            if (recording) {
+                indicator.classList.add('recording-indicator');
+                indicator.classList.remove('bg-gray-400');
+                statusMessage.textContent = "रिकॉर्डिंग प्रगति पर है...";
+            } else {
+                indicator.classList.remove('recording-indicator');
+                indicator.classList.add('bg-gray-400');
+                if (statusMessage.textContent === "रिकॉर्डिंग प्रगति पर है..." || !isSttListening) {
+                     statusMessage.textContent = initialStatusText;
+                     statusMessage.classList.remove('text-red-600', 'font-bold');
+                }
+            }
+
+            // Update download area visibility
+            if (downloading) {
+                downloadArea.classList.remove('hidden');
+            } else {
+                downloadArea.classList.add('hidden');
+            }
+        }
+
+        function displayError(message) {
+            // Updated error display for better user guidance
+            statusMessage.textContent = `🔴 STT ERROR: ${message} - (ज़्यादा जानकारी के लिए F12 दबाकर Console check करें)`;
+            statusMessage.classList.add('text-red-600', 'font-bold');
+            console.error(`STT ERROR: ${message}`);
+        }
+
+        function resetSTTButton(listening = false) {
+            sttButton.classList.remove('listening-active');
+            updateUI(false, false, listening);
+        }
+
+        // --- VOICE RECORDING LOGIC (The OFFLINE Part) ---
+
+        async function startRecording() {
+            // Ensure any active STT session is stopped before recording audio
+            if (recognition) {
+                stopTranscription();
+            }
+            updateUI(true, false);
+            audioChunks = [];
+            downloadLink.removeAttribute('href');
+            downloadLink.removeAttribute('download');
+            downloadLink.textContent = "ऑडियो फ़ाइल डाउनलोड करें";
+            statusMessage.classList.remove('text-red-600', 'font-bold');
+
+            try {
+                // Request microphone access
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+
+                // Event listener for data collection
+                mediaRecorder.ondataavailable = event => {
+                    audioChunks.push(event.data);
+                };
+
+                // Event listener for stopping the recording
+                mediaRecorder.onstop = () => {
+                    updateUI(false, true);
+                    
+                    // Create a Blob from the collected chunks
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    const audioUrl = URL.createObjectURL(audioBlob);
+
+                    // Configure the download link (works offline)
+                    downloadLink.href = audioUrl;
+                    downloadLink.download = `voice_recording_${Date.now()}.webm`;
+                    downloadLink.textContent = "ऑडियो फ़ाइल डाउनलोड करें (.webm)";
+                    
+                    statusMessage.textContent = "रिकॉर्डिंग रुक गई। ऑडियो फ़ाइल डाउनलोड के लिए तैयार है।";
+
+                    // Stop microphone access
+                    stream.getTracks().forEach(track => track.stop());
+                };
+
+                mediaRecorder.start();
+                updateUI(true, false, false); // Pass false for STT listening
+
+            } catch (err) {
+                displayError("माइक्रोफ़ोन एक्सेस अस्वीकृत या असमर्थित। कृपया अपनी ब्राउज़र अनुमतियाँ जांचें।");
+                updateUI(false, false, false);
+                // Ensure stream tracks are stopped even on error if they started
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                }
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                updateUI(false, true, false);
+            }
+        }
+        
+        // --- SPEECH-TO-TEXT LOGIC (Requires ONLINE) ---
+
+        function startTranscription() {
+            // Check for Web Speech API support
+            if (!('webkitSpeechRecognition' in window)) {
+                displayError("बोलकर-टेक्स्ट इस ब्राउज़र द्वारा समर्थित नहीं है। Chrome/Edge आज़माएँ।");
+                transcriptEditor.textContent = "त्रुटि: ब्राउज़र स्पीच रिकॉग्निशन API का समर्थन नहीं करता है।";
+                return;
+            }
+
+            // If already listening, stop first (safety measure)
+            if (recognition) {
+                stopTranscription();
+            }
+
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = true; // IMPORTANT: Set to continuous to keep listening
+            recognition.interimResults = true; 
+            recognition.lang = 'hi-IN'; 
+
+            // Get existing text from the contenteditable div
+            finalTranscript = transcriptEditor.textContent.trim() + ' '; 
+            
+            statusMessage.textContent = "माइक्रोफ़ोन एक्सेस का इंतज़ार है..."; 
+            statusMessage.classList.remove('text-red-600', 'font-bold');
+            
+            updateUI(false, false, true); // Update UI to listening state
+            ignoreOnEnd = false; // Reset the bug flag
+
+            // 1. When the service starts (i.e., browser prompts for mic access)
+            recognition.onstart = () => {
+                statusMessage.textContent = "🎙️ सेवा शुरू हो गई है। कृपया 'Allow' दबाएँ।";
+            };
+
+            // 2. When the mic actually starts listening
+            recognition.onaudiostart = () => {
+                statusMessage.textContent = "🎤 लाइव ट्रांसक्राइबिंग... अब बोलें (इंटरनेट आवश्यक)!";
+                sttButton.classList.add('listening-active'); // Turn button blue
+                updateUI(false, false, true); // Keep UI updated
+                transcriptEditor.focus(); // Focus on the editor like SpeechTexter does
+            };
+            
+            // 3. When results are received (live typing)
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalTranscript += transcript + ' ';
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+                // Show final plus interim (raw text)
+                transcriptEditor.textContent = finalTranscript + interimTranscript;
+                // Move cursor to the end (required for contenteditable)
+                const range = document.createRange();
+                const sel = window.getSelection();
+                range.selectNodeContents(transcriptEditor);
+                range.collapse(false); // Collapse to the end
+                sel.removeAllRanges();
+                sel.addRange(range);
+            };
+
+            // 4. On Error
+            recognition.onerror = (event) => {
+                let errorText = '';
+                if (event.error === 'not-allowed') {
+                    errorText += "माइक्रोफ़ोन एक्सेस की अनुमति नहीं दी गई है। यह **ब्राउज़र सिक्योरिटी** की समस्या है।";
+                } else if (event.error === 'network') {
+                    errorText += "इंटरनेट कनेक्शन विफल हो गया है। ट्रांसक्रिप्शन के लिए इंटरनेट चाहिए।";
+                } else if (event.error === 'no-speech') {
+                    errorText += "कोई आवाज़ नहीं सुनी गई।";
+                } else if (event.error === 'service-not-allowed') {
+                    errorText += "सेवा अनुमति नहीं है। कृपया secure HTTPS URL से खोलें।";
+                } else {
+                    errorText += `अज्ञात त्रुटि: ${event.error}`;
+                }
+                displayError(errorText);
+                ignoreOnEnd = true; // Set flag to stop onend from restarting
+                stopTranscription(false); // Stop but don't reset UI fully, keep error visible
+            };
+
+            // 5. When mic stops listening
+            recognition.onaudioend = () => {
+                statusMessage.textContent = "सुनना बंद हो गया है।";
+                sttButton.classList.remove('listening-active');
+            };
+
+            // 6. On End (CRUCIAL FIX: Re-starts listening if it stopped unexpectedly)
+            recognition.onend = () => {
+                 // Check the ignoreOnEnd flag and continuous property
+                 if (recognition && !ignoreOnEnd) {
+                    // This is the bug fix: wait a moment and restart
+                    setTimeout(() => {
+                        if (recognition) {
+                             recognition.start();
+                        }
+                    }, 250); // Wait 250ms before restarting
+                    
+                 } else {
+                    // Final stop/error handling path
+                    statusMessage.textContent = "ट्रांसक्रिप्शन पूरा हुआ।";
+                    transcriptEditor.textContent = finalTranscript.trim() || "कोई आवाज़ नहीं पहचानी गई या ट्रांसक्रिप्शन विफल हो गया।";
+                    recognition = null;
+                    resetSTTButton(false);
+                 }
+            };
+            
+            recognition.start();
+        }
+
+        function stopTranscription(resetText = true) {
+            if (recognition) {
+                // Set flag to true to prevent onend from automatically restarting
+                ignoreOnEnd = true; 
+                recognition.stop();
+                recognition = null;
+            }
+            if (resetText) {
+                 statusMessage.textContent = "रिकॉर्डिंग शुरू करने के लिए तैयार।";
+                 statusMessage.classList.remove('text-red-600', 'font-bold');
+            }
+            resetSTTButton(false);
+        }
+
+        // --- EVENT LISTENERS ---
+        startButton.addEventListener('click', startRecording);
+        stopButton.addEventListener('click', stopRecording);
+        sttButton.addEventListener('click', startTranscription);
+        stopSttButton.addEventListener('click', stopTranscription);
+
+        // Initial setup
+        updateUI(false, false, false);
+    </script>
+</body>
+</html>
